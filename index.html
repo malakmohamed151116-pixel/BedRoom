@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Modern Luxury Bedroom with A-Frame</title>
+  <script src="https://aframe.io/releases/1.8.0/aframe.min.js"></script>
+  <style>
+    body { margin:0; font-family: system-ui, sans-serif; }
+    #ui { position:fixed; top:10px; left:10px; z-index:10; width:236px; max-height:calc(100vh - 20px); overflow:auto;
+          background:rgba(24,19,16,.86); color:#f3e9dc; border:1px solid #b8955a; border-radius:12px; padding:10px; font-size:13px; }
+    #ui h1 { margin:0; font-size:14px; letter-spacing:.06em; color:#e2c084; cursor:pointer; }
+    #ui.min #uiBody { display:none; }
+    #ui h2 { margin:10px 0 4px; font-size:10px; text-transform:uppercase; letter-spacing:.12em; color:#b8955a; }
+    #ui button { background:#3a2e26; color:#f3e9dc; border:1px solid #6b563d; border-radius:6px; padding:6px 8px; margin:2px; cursor:pointer; font-size:12px; }
+    #ui button.on { background:#b8955a; color:#1b140f; }
+    #ui input[type=range] { width:100%; accent-color:#b8955a; }
+    #ui p { margin:6px 0 0; font-size:11px; line-height:1.5; opacity:.8; }
+  </style>
+
+  <script>
+  (function () {
+    'use strict';
+    const THREE = AFRAME.THREE;
+
+    /* ---------------- Procedural textures (no external files) ---------------- */
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+    function canvasTex(w, h, draw, repeat) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      if (repeat !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    }
+    const fill = (g, w, h, c) => { g.fillStyle = c; g.fillRect(0, 0, w, h); };
+    function speckle(g, w, h, n, a, size) {
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = rnd() > .5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
+        g.fillRect(rnd() * w, rnd() * h, size, size);
+      }
+    }
+    function grain(g, x, y, w, h, n) {
+      for (let i = 0; i < n; i++) {
+        const gx = x + rnd() * w;
+        g.strokeStyle = `rgba(${rnd() > .5 ? '35,18,8' : '255,220,170'},${.06 + rnd() * .12})`;
+        g.lineWidth = .5 + rnd() * 2;
+        g.beginPath(); g.moveTo(gx, y);
+        g.bezierCurveTo(gx + rnd() * 10 - 5, y + h * .33, gx + rnd() * 10 - 5, y + h * .66, gx + rnd() * 6 - 3, y + h);
+        g.stroke();
+      }
+    }
+    const oakTex = () => canvasTex(1024, 1024, (g, w, h) => {
+      const pw = w / 8;
+      for (let i = 0; i < 8; i++) {
+        let y = -rnd() * 500;
+        while (y < h) {
+          const len = 380 + rnd() * 420, l = 36 + rnd() * 10;
+          g.save(); g.beginPath(); g.rect(i * pw, y, pw, len); g.clip();
+          fill(g, w, h, `hsl(29,38%,${l}%)`); grain(g, i * pw, y, pw, len, 45);
+          g.restore();
+          g.fillStyle = 'rgba(30,15,5,.55)'; g.fillRect(i * pw, y, pw, 2); g.fillRect(i * pw, y, 2, len);
+          y += len;
+        }
+      }
+    });
+    const walnutTex = () => canvasTex(512, 512, (g, w, h) => { fill(g, w, h, '#4a2f20'); grain(g, 0, 0, w, h, 240); speckle(g, w, h, 4000, .04, 2); });
+    function marbleTex(base, vein, gold) {
+      return canvasTex(1024, 1024, (g, w, h) => {
+        fill(g, w, h, base);
+        for (let i = 0; i < 160; i++) {
+          const x = rnd() * w, y = rnd() * h, r = 40 + rnd() * 160;
+          const gr = g.createRadialGradient(x, y, 0, x, y, r);
+          gr.addColorStop(0, rnd() > .5 ? 'rgba(255,255,255,.07)' : 'rgba(90,80,70,.06)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+        for (let v = 0; v < 14; v++) {
+          let x = rnd() * w, y = rnd() * h * .4 - 50;
+          g.strokeStyle = v < 4 && gold ? gold : vein; g.globalAlpha = .25 + rnd() * .5; g.lineWidth = v < 3 ? 3.5 : 1.1;
+          g.beginPath(); g.moveTo(x, y);
+          while (y < h && x < w) { x += rnd() * 46 - 12; y += rnd() * 34; g.lineTo(x, y); }
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+      });
+    }
+    const fabricTex = (color) => canvasTex(256, 256, (g, w, h) => {
+      fill(g, w, h, color);
+      for (let i = 0; i < w; i += 3) {
+        g.fillStyle = `rgba(255,255,255,${rnd() * .09})`; g.fillRect(i, 0, 1, h);
+        g.fillStyle = `rgba(0,0,0,${rnd() * .1})`; g.fillRect(0, i, w, 1);
+      }
+      speckle(g, w, h, 2500, .06, 2);
+    });
+    const plasterTex = (color) => canvasTex(512, 512, (g, w, h) => { fill(g, w, h, color); speckle(g, w, h, 9000, .025, 3); speckle(g, w, h, 300, .02, 14); });
+    const rugTex = () => canvasTex(512, 512, (g, w, h) => {
+      fill(g, w, h, '#cbbba3'); speckle(g, w, h, 22000, .09, 3);
+      g.strokeStyle = '#8a6f4d'; g.lineWidth = 6; g.strokeRect(26, 26, w - 52, h - 52);
+      g.lineWidth = 2; g.strokeRect(42, 42, w - 84, h - 84);
+      g.globalAlpha = .45;
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(w / 2, h, 80 + i * 45, Math.PI, 0); g.stroke(); }
+    }, false);
+    const artTex = () => canvasTex(512, 640, (g, w, h) => {
+      fill(g, w, h, '#eee4d5');
+      g.fillStyle = '#a84f3a'; g.beginPath(); g.arc(w * .5, h * .45, 150, Math.PI, 0); g.fill(); g.fillRect(w * .5 - 150, h * .45, 300, 170);
+      g.fillStyle = '#23333a'; g.beginPath(); g.arc(w * .64, h * .72, 100, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#b8955a'; g.lineWidth = 8; g.beginPath(); g.moveTo(40, h * .8); g.bezierCurveTo(200, h * .55, 320, h, 480, h * .2); g.stroke();
+      speckle(g, w, h, 8000, .05, 2);
+    }, false);
+    const skyTex = (night) => canvasTex(512, 640, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      (night ? ['#0b1430', '#2b3358', '#8a5a66'] : ['#7fb2e0', '#bcd9ee', '#f6e4cb']).forEach((c, i) => gr.addColorStop(i / 2, c));
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      if (night) { g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) g.fillRect(rnd() * w, rnd() * h * .45, 2, 2); }
+      for (let x = 0; x < w;) {
+        const bw = 30 + rnd() * 50, bh = 90 + rnd() * 200;
+        g.fillStyle = night ? '#10131f' : '#8796a8'; g.fillRect(x, h - bh, bw, bh);
+        g.fillStyle = night ? '#ffcf7a' : '#c9d6e2';
+        for (let yy = h - bh + 10; yy < h - 8; yy += 14) for (let xx = x + 6; xx < x + bw - 8; xx += 11) if (rnd() > .65) g.fillRect(xx, yy, 5, 7);
+        x += bw + 3;
+      }
+    }, false);
+    const glowTex = () => canvasTex(16, 256, (g, w, h) => {
+      const gr = g.createLinearGradient(0, h, 0, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }, false);
+    const blobTex = () => canvasTex(128, 128, (g) => {
+      const gr = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(.6, 'rgba(0,0,0,.28)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    }, false);
+
+    /* ---------------- Materials ---------------- */
+    const M = {};
+    const std = (o) => new THREE.MeshStandardMaterial(o);
+    const cloth = (color, rough) => { const t = fabricTex(color); return std({ map: t, bumpMap: t, bumpScale: .6, roughness: rough || .95 }); };
+    function buildMaterials() {
+      const walnut = walnutTex(), velvetRed = fabricTex('#a92f2b'), plaster = plasterTex('#d9cdbd'), sage = plasterTex('#8e9a8d');
+      Object.assign(M, {
+        oak: std({ map: oakTex(), roughness: .38, metalness: .05 }),
+        walnut: std({ map: walnut, roughness: .45 }),
+        marble: std({ map: marbleTex('#e9e4dc', '#6d655c', '#a8854f'), roughness: .12, metalness: .08 }),
+        darkMarble: std({ map: marbleTex('#1f1d1c', '#d8d0c4', '#c49a58'), roughness: .14, metalness: .1 }),
+        plaster: std({ map: plaster, roughness: .92 }),
+        sage: std({ map: sage, roughness: .9 }),
+        ceiling: std({ color: '#efe8dd', roughness: 1 }),
+        brass: std({ color: '#c9a160', metalness: 1, roughness: .26 }),
+        black: std({ color: '#171514', metalness: .6, roughness: .4 }),
+        velvet: std({ map: velvetRed, bumpMap: velvetRed, bumpScale: .5, roughness: .8 }),
+        velvetDark: std({ map: velvetRed, color: '#b9a6a4', roughness: .85 }),
+        head: cloth('#8c7564', .88),
+        linen: cloth('#ece5d8'),
+        duvet: cloth('#d8ccba'),
+        throw_: cloth('#8a4b3a'),
+        pillowAccent: cloth('#394b4a', .8),
+        drape: cloth('#6f5a4a', .85),
+        sheer: std({ color: '#f4eee2', transparent: true, opacity: .38, side: THREE.DoubleSide, roughness: 1, depthWrite: false }),
+        glass: std({ color: '#bfd4d8', transparent: true, opacity: .16, metalness: .9, roughness: .04, depthWrite: false }),
+        mirror: std({ color: '#cfd4d6', metalness: 1, roughness: .03 }),
+        ceramic: std({ color: '#d8c3a5', roughness: .25 }),
+        leaf: std({ color: '#47603a', roughness: .7, side: THREE.DoubleSide }),
+        rug: std({ map: rugTex(), roughness: 1 }),
+        art: std({ map: artTex(), roughness: .8 }),
+        led: new THREE.MeshBasicMaterial({ color: '#ffc27a', toneMapped: false }),
+        cove: new THREE.MeshBasicMaterial({ color: '#ffd29a', toneMapped: false }),
+        bulb: new THREE.MeshBasicMaterial({ color: '#ffe2b8', toneMapped: false }),
+        lampGlow: new THREE.MeshBasicMaterial({ color: '#ffd8a6', toneMapped: false }),
+        down: new THREE.MeshBasicMaterial({ color: '#fff0d8', toneMapped: false })
+      });
+    }
+
+    /* ---------------- Geometry helpers ---------------- */
+    function uvByMetres(geo, tile) {
+      const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+        let u, v;
+        if (ay >= ax && ay >= az) { u = p.getX(i); v = p.getZ(i); }
+        else if (ax >= az) { u = p.getZ(i); v = p.getY(i); }
+        else { u = p.getX(i); v = p.getY(i); }
+        uv.setXY(i, u / tile, v / tile);
+      }
+      return geo;
+    }
+    function roundedBox(w, h, d, r, seg) {
+      seg = seg || 8;
+      const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
+      const p = g.attributes.position, n = g.attributes.normal;
+      const half = new THREE.Vector3(w / 2 - r, h / 2 - r, d / 2 - r), v = new THREE.Vector3(), c = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        c.copy(v).clamp(half.clone().negate(), half);
+        v.sub(c).normalize();
+        n.setXYZ(i, v.x, v.y, v.z);
+        v.multiplyScalar(r).add(c);
+        p.setXYZ(i, v.x, v.y, v.z);
+      }
+      return g;
+    }
+    /* Static pieces are merged per material, which keeps draw calls low on Quest */
+    const batches = new Map();
+    function add(mat, geo, x, y, z, rx, ry, rz) {
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(1, 1, 1));
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      g.applyMatrix4(m);
+      if (!batches.has(mat)) batches.set(mat, []);
+      batches.get(mat).push(g);
+    }
+    function box(mat, w, h, d, x, y, z, tile, ry) {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (tile) uvByMetres(g, tile);
+      add(mat, g, x, y, z, 0, ry || 0, 0);
+    }
+    function soft(mat, w, h, d, r, x, y, z, rx, ry, rz) { add(mat, uvByMetres(roundedBox(w, h, d, r), .5), x, y, z, rx, ry, rz); }
+    const cyl = (mat, rt, rb, h, x, y, z, seg) => add(mat, new THREE.CylinderGeometry(rt, rb, h, seg || 20), x, y, z);
+
+    function flush(root) {
+      batches.forEach((list, mat) => {
+        const out = new THREE.BufferGeometry();
+        ['position', 'normal', 'uv'].forEach((name) => {
+          const size = name === 'uv' ? 2 : 3;
+          const total = list.reduce((s, g) => s + g.attributes[name].array.length, 0);
+          const arr = new Float32Array(total);
+          let o = 0;
+          list.forEach((g) => { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; });
+          out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+        });
+        const mesh = new THREE.Mesh(out, mat);
+        const lit = !mat.isMeshBasicMaterial;
+        mesh.receiveShadow = lit;
+        mesh.castShadow = lit && !mat.transparent && mat !== M.ceiling;
+        root.add(mesh);
+      });
+      batches.clear();
+    }
+
+    /* Applies a textured material to your original <a-box> elements */
+    const originalsWaiting = [];
+    AFRAME.registerComponent('lux-mat', {
+      schema: { type: 'string' },
+      init() { originalsWaiting.push(this); },
+      apply() {
+        const mesh = this.el.getObject3D('mesh');
+        if (!mesh || !M[this.data]) return;
+        const p = mesh.geometry.parameters;
+        const g = new THREE.BoxGeometry(p.width, p.height, p.depth);
+        uvByMetres(g, this.data === 'oak' ? 1.6 : this.data === 'velvet' ? .4 : 1.5);
+        mesh.geometry = g;
+        mesh.material = M[this.data];
+        mesh.castShadow = this.data === 'velvet' || this.data === 'velvetDark';
+        mesh.receiveShadow = true;
+      }
+    });
+
+    /* ---------------- The bedroom ---------------- */
+    AFRAME.registerComponent('bedroom', {
+      init() {
+        const start = () => this.build();
+        if (this.el.renderStarted) start(); else this.el.addEventListener('renderstart', start, { once: true });
+      },
+
+      build() {
+        const scene = this.el;
+        buildMaterials();
+        originalsWaiting.forEach((c) => c.apply());
+        const root = new THREE.Group();
+        scene.object3D.add(root);
+        this.root = root;
+        this.glows = []; this.drapes = []; this.hits = []; this.closer = null;
+
+        this.architecture();
+        this.featureWall();
+        this.bed();
+        this.bedsides();
+        this.windowWall();
+        this.wardrobe();
+        this.dressing();
+        this.loungeCorner();
+        flush(root);
+        this.environment();
+        this.interactives();
+        this.contactShadows();
+
+        const r = scene.renderer;
+        r.toneMappingExposure = 1.05;
+        /* The furniture does not move, so shadows are rendered once, not every frame */
+        r.shadowMap.autoUpdate = false;
+        [100, 800, 2000].forEach((t) => setTimeout(() => { r.shadowMap.needsUpdate = true; }, t));
+        scene.emit('bedroom-ready');
+      },
+
+      glow(group, w, h, x, y, z, rx, ry, rz, strength) {
+        this.tex = this.tex || glowTex();
+        const mat = new THREE.MeshBasicMaterial({ map: this.tex, color: '#ffb366', transparent: true, opacity: strength,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+        this.root.add(m);
+        this.glows.push({ group, mat, base: strength });
+      },
+
+      architecture() {
+        const PI = Math.PI;
+        /* Front wall and ceiling close the room */
+        box(M.plaster, 5, 3, .1, 0, 1.5, 1.25, 1.5);
+        box(M.ceiling, 5, .1, 5.2, 0, 3.05, -1.4);
+        /* Dropped ceiling border with hidden cove light */
+        box(M.ceiling, 5, .12, .55, 0, 2.86, -3.67); box(M.ceiling, 5, .12, .55, 0, 2.86, .93);
+        box(M.ceiling, .55, .12, 4.05, -2.17, 2.86, -1.37); box(M.ceiling, .55, .12, 4.05, 2.17, 2.86, -1.37);
+        box(M.cove, 3.78, .02, .02, 0, 2.93, -3.37); box(M.cove, 3.78, .02, .02, 0, 2.93, .63);
+        box(M.cove, .02, .02, 3.98, -1.88, 2.93, -1.37); box(M.cove, .02, .02, 3.98, 1.88, 2.93, -1.37);
+        this.glow('cove', 3.78, .7, 0, 2.993, -3.02, PI / 2, 0, 0, .55);
+        this.glow('cove', 3.78, .7, 0, 2.993, .28, PI / 2, 0, PI, .55);
+        this.glow('cove', 4.0, .7, -1.53, 2.993, -1.37, PI / 2, 0, -PI / 2, .55);
+        this.glow('cove', 4.0, .7, 1.53, 2.993, -1.37, PI / 2, 0, PI / 2, .55);
+        /* Walnut ceiling slats */
+        for (let x = -.9; x <= .91; x += .18) box(M.walnut, .06, .05, 3.2, x, 2.975, -1.55, .8);
+        /* Recessed downlights */
+        [[-2.15, -3], [2.15, -3], [-2.15, -1], [2.15, -1], [-1, .95], [1, .95]].forEach(([x, z]) => {
+          cyl(M.brass, .065, .065, .015, x, 2.795, z); cyl(M.down, .045, .045, .016, x, 2.793, z);
+        });
+        /* Skirting boards */
+        box(M.walnut, .03, .1, 5.15, -2.435, .05, -1.4, .8); box(M.walnut, .03, .1, 5.15, 2.435, .05, -1.4, .8);
+        box(M.walnut, 4.9, .1, .03, 0, .05, 1.185, .8);
+        /* Classic-modern wall mouldings */
+        const frame = (w, h, x, y, z, side) => {
+          const t = .022;
+          if (side) { box(M.brass, t, t, w, x, y + h / 2, z); box(M.brass, t, t, w, x, y - h / 2, z); box(M.brass, t, h, t, x, y, z - w / 2); box(M.brass, t, h, t, x, y, z + w / 2); }
+          else { box(M.brass, w, t, t, x, y + h / 2, z); box(M.brass, w, t, t, x, y - h / 2, z); box(M.brass, t, h, t, x - w / 2, y, z); box(M.brass, t, h, t, x + w / 2, y, z); }
+        };
+        frame(1.2, 1.9, -1.55, 1.45, 1.19); frame(.65, 1.9, 2.438, 1.45, -3.0, true); frame(.5, 1.9, -2.438, 1.45, .72, true);
+        /* Rug */
+        add(M.rug, new THREE.BoxGeometry(3.1, .016, 2.5), 0, .009, -2.0);
+      },
+
+      featureWall() {
+        const PI = Math.PI;
+        /* Walnut fluted panels on both sides */
+        [-1, 1].forEach((s) => {
+          box(M.walnut, 1.28, 2.8, .03, s * 1.81, 1.4, -3.93, .9);
+          for (let i = 0; i < 17; i++) add(M.walnut, uvByMetres(new THREE.CylinderGeometry(.027, .027, 2.8, 10), .7), s * (1.21 + i * .074), 1.4, -3.91);
+          box(M.brass, .025, 2.8, .07, s * 1.15, 1.4, -3.91);
+          box(M.led, .012, 2.75, .012, s * 1.125, 1.4, -3.915);
+          this.glow('led', 2.75, .42, s * .92, 1.4, -3.845, 0, 0, s * PI / 2, .5);
+        });
+        /* Book-matched marble centre slab */
+        box(M.marble, 1.1, 2.8, .04, -.55, 1.4, -3.925, 2.8);
+        const right = uvByMetres(new THREE.BoxGeometry(1.1, 2.8, .04), 2.8);
+        const uv = right.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, -uv.getX(i));
+        add(M.marble, right, .55, 1.4, -3.925);
+        /* Brass arch and sun detail */
+        add(M.brass, new THREE.TorusGeometry(.66, .012, 8, 64, PI), 0, 1.75, -3.885);
+        add(M.brass, new THREE.TorusGeometry(.52, .006, 8, 64, PI), 0, 1.75, -3.885);
+        box(M.brass, .012, .5, .012, -.66, 1.5, -3.885); box(M.brass, .012, .5, .012, .66, 1.5, -3.885);
+        cyl(M.brass, .001, .001, .001, 0, 0, -3.9, 3);
+        add(M.brass, new THREE.CircleGeometry(.11, 40), 0, 2.02, -3.895);
+        /* Channel-tufted headboard */
+        for (let i = 0; i < 12; i++) soft(M.head, .18, 1.02, .13, .065, -1.001 + i * .182, .82, -3.85);
+        box(M.led, 2.18, .012, .012, 0, 1.345, -3.89);
+        this.glow('led', 2.2, .55, 0, 1.62, -3.875, 0, 0, 0, .65);
+      },
+
+      bed() {
+        /* Floating walnut platform, about 1.9 x 2.1 m */
+        box(M.black, 1.7, .12, 1.9, 0, .07, -2.83);
+        soft(M.walnut, 1.98, .2, 2.14, .025, 0, .22, -2.73);
+        box(M.led, 1.82, .012, .012, 0, .115, -1.7); box(M.led, .012, .012, 1.98, -.94, .115, -2.73); box(M.led, .012, .012, 1.98, .94, .115, -2.73);
+        /* Mattress and duvet with soft creases */
+        soft(M.linen, 1.82, .26, 2.02, .08, 0, .43, -2.76);
+        const duvet = roundedBox(1.92, .13, 1.5, .06, 22);
+        const p = duvet.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+          if (y > 0) p.setY(i, y + Math.sin(x * 7 + z * 3) * .008 + Math.sin(z * 11 - x * 4) * .006);
+        }
+        duvet.computeVertexNormals();
+        add(M.duvet, uvByMetres(duvet, .5), 0, .565, -2.47);
+        [-.965, .965].forEach((x) => soft(M.duvet, .05, .3, 1.46, .022, x, .45, -2.47));
+        soft(M.duvet, 1.94, .3, .05, .022, 0, .45, -1.72);
+        soft(M.linen, 1.94, .05, .26, .024, 0, .645, -3.15);
+        soft(M.throw_, 2.02, .045, .48, .02, 0, .645, -2.02);
+        [-1.005, 1.005].forEach((x) => soft(M.throw_, .03, .32, .46, .014, x, .49, -2.02));
+        /* Pillows */
+        [-.45, .45].forEach((x) => {
+          soft(M.linen, .78, .46, .18, .088, x, .83, -3.65, -.22, 0, 0);
+          soft(M.linen, .7, .38, .19, .092, x, .77, -3.45, -.4, x > 0 ? -.05 : .05, 0);
+          soft(M.pillowAccent, .46, .34, .15, .072, x * .68, .75, -3.27, -.42, x > 0 ? -.14 : .14, 0);
+        });
+        soft(M.velvet, .62, .2, .13, .064, 0, .69, -3.12, -.35, 0, 0);
+        /* Upholstered bench at the foot of the bed */
+        soft(M.head, 1.25, .13, .36, .06, 0, .42, -1.43);
+        [[-.55, -1.57], [.55, -1.57], [-.55, -1.29], [.55, -1.29]].forEach(([x, z]) => cyl(M.brass, .018, .012, .36, x, .18, z));
+      },
+
+      bedsides() {
+        [-1, 1].forEach((s) => {
+          const x = s * 1.36;
+          soft(M.walnut, .56, .34, .44, .02, x, .38, -3.66);
+          soft(M.darkMarble, .6, .035, .47, .015, x, .568, -3.66);
+          box(M.brass, .5, .006, .006, x, .39, -3.437);
+          box(M.brass, .14, .014, .016, x, .45, -3.43);
+          [[-.24, -.18], [.24, -.18], [-.24, .18], [.24, .18]].forEach(([a, b]) => cyl(M.brass, .012, .009, .21, x + a, .105, -3.66 + b, 8));
+          /* Pendant lights: brass rod and opal globe */
+          cyl(M.black, .004, .004, 1.55, s * 1.4, 2.23, -3.6, 6);
+          cyl(M.brass, .05, .05, .02, s * 1.4, 2.795, -3.6);
+          cyl(M.brass, .03, .055, .08, s * 1.4, 1.46, -3.6);
+          add(M.bulb, new THREE.SphereGeometry(.1, 24, 16), s * 1.4, 1.34, -3.6);
+          add(M.brass, new THREE.TorusGeometry(.14, .006, 8, 48), s * 1.4, 1.34, -3.6);
+        });
+        /* Books and a small clock */
+        box(M.pillowAccent, .2, .03, .15, -1.45, .601, -3.66); box(M.linen, .19, .03, .14, -1.45, .631, -3.66, 0, .12);
+        cyl(M.brass, .055, .055, .09, 1.5, .631, -3.72);
+      },
+
+      windowWall() {
+        const PI = Math.PI;
+        this.day = skyTex(false); this.night = skyTex(true);
+        this.skyMat = new THREE.MeshBasicMaterial({ map: this.night });
+        const sky = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2), this.skyMat);
+        sky.position.set(-2.445, 1.45, -2.05); sky.rotation.y = PI / 2; this.root.add(sky);
+        /* Bronze frame, mullions, glass and marble sill */
+        [-2.9, -2.05, -1.2].forEach((z) => box(M.black, .05, 2.24, .035, -2.42, 1.45, z));
+        [.34, 2.56].forEach((y) => box(M.black, .05, .04, 1.74, -2.42, y, -2.05));
+        box(M.glass, .006, 2.2, 1.7, -2.41, 1.45, -2.05);
+        box(M.marble, .08, .04, 1.86, -2.41, .3, -2.05, 1.5);
+        box(M.walnut, .2, .14, 3.0, -2.34, 2.73, -2.05, .8);
+        box(M.led, .012, .012, 2.96, -2.25, 2.655, -2.05);
+        this.glow('led', 2.96, .5, -2.235, 2.42, -2.05, 0, PI / 2, PI, .35);
+        /* Curtains: pleated sheer and velvet-weight drapes */
+        const pleated = (mat, width, folds, depth, x, z, anchor) => {
+          const g = new THREE.PlaneGeometry(width, 2.62, folds * 8, 1), p = g.attributes.position;
+          for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / width + .5) * folds * PI * 2) * depth);
+          g.computeVertexNormals();
+          g.translate(anchor * width / 2, 0, 0);
+          const m = new THREE.Mesh(g, mat);
+          m.position.set(x, 1.34, z); m.rotation.y = PI / 2;
+          m.castShadow = !mat.transparent; m.receiveShadow = true;
+          this.root.add(m);
+          return m;
+        };
+        M.drape.side = THREE.DoubleSide;
+        /* local +x points towards world -z after the rotation */
+        this.drapes.push({ m: pleated(M.drape, .62, 5, .035, -2.28, -.62, 1), closed: 2.25 });
+        this.drapes.push({ m: pleated(M.drape, .62, 5, .035, -2.28, -3.48, -1), closed: 2.25 });
+        pleated(M.sheer, 1.8, 14, .022, -2.33, -2.05, 0);
+      },
+
+      wardrobe() {
+        /* Built-in wardrobe: walnut carcass, lit glass centre, fluted doors */
+        const x = 2.15, z = -.75;
+        box(M.walnut, .6, .1, 2.4, x, .05, z, .9); box(M.walnut, .6, .1, 2.4, x, 2.55, z, .9);
+        box(M.walnut, .02, 2.4, 2.4, 2.43, 1.3, z, .9);
+        [-1.95, -1.15, -.35, .45].forEach((zz) => box(M.walnut, .6, 2.4, .03, x, 1.3, zz, .9));
+        [-1.55, .05].forEach((zz) => {
+          box(M.walnut, .03, 2.4, .78, 1.87, 1.3, zz, .9);
+          for (let i = -5; i <= 5; i++) cyl(M.walnut, .02, .02, 2.38, 1.855, 1.3, zz + i * .068, 8);
+          box(M.brass, .025, .7, .025, 1.825, 1.25, zz + (zz < -.7 ? .33 : -.33));
+        });
+        /* Open centre with shelves, rail and clothes */
+        box(M.brass, .02, .02, .76, 2.12, 2.05, -.75);
+        ['linen', 'head', 'pillowAccent', 'throw_', 'duvet', 'drape', 'linen'].forEach((m, i) => {
+          const zz = -1.05 + i * .1;
+          cyl(M.brass, .004, .004, .09, 2.12, 2.01, zz, 6);
+          soft(M[m], .42, .9 + (i % 3) * .1, .055, .025, 2.12, 1.5 - (i % 3) * .05, zz);
+        });
+        box(M.walnut, .56, .03, .77, x, .62, -.75, .9); box(M.walnut, .56, .03, .77, x, 2.2, -.75, .9);
+        [-.93, -.58].forEach((zz) => soft(M.head, .3, .22, .28, .05, 2.12, .25, zz));
+        soft(M.velvetDark, .28, .2, .34, .07, 2.1, 2.32, -.75);
+        box(M.led, .012, 1.55, .012, 1.9, 1.4, -1.12); box(M.led, .012, 1.55, .012, 1.9, 1.4, -.38);
+        box(M.glass, .01, 2.38, .76, 1.87, 1.3, -.75);
+        [-1.13, -.37].forEach((zz) => box(M.brass, .02, 2.38, .015, 1.865, 1.3, zz));
+      },
+
+      dressing() {
+        /* Dressing table and round backlit mirror on the front wall */
+        const x = 1.15, z = .95;
+        soft(M.darkMarble, 1.2, .045, .46, .02, x, .77, z);
+        soft(M.walnut, 1.12, .14, .4, .02, x, .68, z + .02);
+        box(M.brass, .3, .012, .012, x, .69, .75);
+        [-.54, .54].forEach((a) => [.77, 1.13].forEach((b) => cyl(M.brass, .016, .012, .62, x + a, .31, b, 10)));
+        add(M.bulb, new THREE.TorusGeometry(.43, .012, 8, 64), x, 1.5, 1.175);
+        add(M.mirror, new THREE.CircleGeometry(.42, 64), x, 1.5, 1.17, 0, Math.PI, 0);
+        add(M.brass, new THREE.TorusGeometry(.45, .014, 8, 64), x, 1.5, 1.165);
+        [[-.4, .05], [-.3, .035], [-.22, .025]].forEach(([a, r], i) => {
+          cyl(M.ceramic, r, r, .09 + i * .03, x + a, .84 + i * .015, .93);
+          cyl(M.brass, r * .4, r * .4, .03, x + a, .9 + i * .03, .93, 10);
+        });
+        /* Stool */
+        cyl(M.velvetDark, .2, .2, .12, x, .43, .62, 32);
+        cyl(M.brass, .18, .2, .36, x, .19, .62, 32);
+      },
+
+      loungeCorner() {
+        /* Extra details for your red chair: cushions and brass feet */
+        const chair = document.querySelector('#chair');
+        const piece = (geo, mat, x, y, z) => {
+          const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+          chair.object3D.add(m);
+        };
+        piece(uvByMetres(roundedBox(.9, .14, .82, .065), .4), M.velvet, 0, .61, .06);
+        piece(uvByMetres(roundedBox(.92, .82, .15, .07), .4), M.velvet, 0, 1.03, -.37);
+        piece(uvByMetres(roundedBox(.45, .34, .15, .072), .4), M.linen, 0, .86, -.24);
+        [-.53, .53].forEach((x) => piece(uvByMetres(roundedBox(.11, .26, .9, .05), .4), M.velvet, x, .66, 0));
+        [-.4, .4].forEach((x) => [-.4, .4].forEach((z) => piece(new THREE.CylinderGeometry(.062, .062, .08, 12), M.brass, x, .04, z)));
+        /* Marble side table */
+        cyl(M.darkMarble, .23, .23, .03, -2.05, .55, .55, 40);
+        cyl(M.brass, .02, .02, .53, -2.05, .28, .55); cyl(M.brass, .16, .17, .02, -2.05, .01, .55, 32);
+        cyl(M.ceramic, .045, .035, .08, -1.98, .605, .5);
+        /* Arc floor lamp */
+        cyl(M.darkMarble, .17, .17, .05, -2.2, .025, -.95, 32);
+        cyl(M.brass, .012, .012, 1.55, -2.2, .8, -.95, 10);
+        add(M.brass, new THREE.TorusGeometry(.28, .012, 8, 32, Math.PI / 2), -1.92, 1.575, -.95, 0, 0, Math.PI / 2);
+        box(M.brass, .14, .024, .024, -1.85, 1.855, -.95);
+        add(M.brass, new THREE.SphereGeometry(.13, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), -1.76, 1.75, -.95);
+        add(M.lampGlow, new THREE.SphereGeometry(.07, 16, 12), -1.76, 1.75, -.95);
+        /* Large plant in the front-right corner */
+        cyl(M.ceramic, .2, .15, .44, 2.17, .22, .9, 32);
+        const leaf = new THREE.SphereGeometry(1, 8, 6); leaf.scale(.055, .008, .13);
+        for (let i = 0; i < 90; i++) {
+          const a = i * 2.4, r = .05 + rnd() * .2, y = .65 + rnd() * .85;
+          add(M.leaf, leaf, 2.14 + Math.cos(a) * r * .9, y, .88 + Math.sin(a) * r, rnd() - .5, -a, rnd() - .5);
+        }
+        for (let i = 0; i < 5; i++) add(M.walnut, new THREE.CylinderGeometry(.008, .012, 1, 6), 2.17 + (rnd() - .5) * .1, .9, .9 + (rnd() - .5) * .1, (rnd() - .5) * .3, 0, (rnd() - .5) * .3);
+        /* Framed artwork */
+        add(M.art, new THREE.PlaneGeometry(.66, .84), -1.55, 1.55, 1.168, 0, Math.PI, 0);
+        const t = .03;
+        box(M.brass, .72, t, t, -1.55, 1.985, 1.17); box(M.brass, .72, t, t, -1.55, 1.115, 1.17);
+        box(M.brass, t, .9, t, -1.895, 1.55, 1.17); box(M.brass, t, .9, t, -1.205, 1.55, 1.17);
+      },
+
+      environment() {
+        /* A tiny studio scene gives marble, brass and glass something to reflect */
+        const env = new THREE.Scene();
+        const room = new THREE.Mesh(new THREE.BoxGeometry(10, 6, 10), new THREE.MeshBasicMaterial({ color: '#4a3b30', side: THREE.BackSide }));
+        env.add(room);
+        const panel = (c, w, h, x, y, z) => {
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
+          m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
+        };
+        panel('#fff1da', 4, 4, 0, 2.9, 0); panel('#6f86b8', 3, 3, -4.9, 0, 0);
+        panel('#ffb76b', .4, 4, 4.9, 0, -2); panel('#ffb76b', .4, 4, 4.9, 0, 2); panel('#d8c4a8', 5, 2, 0, 0, -4.9);
+        const pm = new THREE.PMREMGenerator(this.el.renderer);
+        this.el.object3D.environment = pm.fromScene(env, .04).texture;
+        this.el.object3D.environmentIntensity = .55;
+        pm.dispose();
+      },
+
+      contactShadows() {
+        const mat = new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false });
+        [[0, -2.7, 2.6, 2.7, .02], [0, -1.43, 1.6, .7, .021], [-1.36, -3.66, .85, .75, .022], [1.36, -3.66, .85, .75, .022],
+         [-1.6, -.25, 1.25, 1.25, .012], [2.0, -.75, .9, 2.8, .012], [1.15, .93, 1.5, .8, .012], [2.17, .9, .7, .7, .013]]
+          .forEach(([x, z, w, d, y]) => {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+            m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); this.root.add(m);
+          });
+      },
+
+      /* ---------------- Interaction ---------------- */
+      clickable(obj, onClick) {
+        const el = document.createElement('a-entity');
+        el.setObject3D('mesh', obj);
+        el.classList.add('clickable');
+        el.addEventListener('click', (e) => { if (window.UI.allowClick(e)) onClick(e); });
+        this.el.appendChild(el);
+        return el;
+      },
+      hitBox(w, h, d, x, y, z, onClick) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
+        m.position.set(x, y, z);
+        return this.clickable(m, onClick);
+      },
+
+      interactives() {
+        const info = (title, text) => () => window.UI.showInfo(title, text);
+        this.hitBox(1.9, .5, 1.7, 0, .5, -2.55, info('Platform bed', 'Queen-plus walnut platform with under-glow. Linen bedding, layered pillows and a terracotta throw.'));
+        this.hitBox(.9, 1.0, .08, 0, 2.05, -3.86, info('Feature wall', 'Book-matched marble, brass arches, fluted walnut and a channel-tufted headboard.'));
+        this.hitBox(.75, 1.2, .75, -1.65, .65, -.25, info('The red chair', 'Your original chair, now a velvet reading seat with cushions and brass feet.'));
+        this.hitBox(.06, 2.3, .7, 1.8, 1.3, -.75, info('Wardrobe', 'Walnut built-in with fluted doors and an illuminated glass display.'));
+        this.hitBox(.7, .88, .06, -1.55, 1.55, 1.13, info('Artwork', 'Abstract arch composition in terracotta, deep teal and brass.'));
+        /* Bedside pendants and floor lamp work as switches */
+        [-1.4, 1.4].forEach((x) => this.hitBox(.32, .34, .32, x, 1.36, -3.6, () => window.UI.act('tog:bed')));
+        this.hitBox(.34, .32, .34, -1.76, 1.75, -.95, () => window.UI.act('tog:lamp'));
+        /* Brass wall switch opens the VR panel */
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(.02, .16, .12), M.brass);
+        sw.position.set(-2.44, 1.2, .22);
+        this.clickable(sw, () => window.UI.togglePanel(true));
+        /* Objects you can bring closer */
+        const obj = (x, y, z, title, text, parts) => {
+          const g = new THREE.Group();
+          parts.forEach(([geo, mat, px, py, pz, rx]) => {
+            const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.rotation.x = rx || 0; m.castShadow = true; g.add(m);
+          });
+          g.position.set(x, y, z);
+          this.clickable(g, () => this.inspect(g, title, text));
+        };
+        const profile = [[0, 0], [.05, 0], [.09, .07], [.075, .15], [.03, .21], [.04, .25]].map((p) => new THREE.Vector2(p[0], p[1]));
+        obj(1.25, .588, -3.62, 'Ceramic vase', 'Hand-thrown form with a satin glaze. Click it again to put it back.',
+          [[new THREE.LatheGeometry(profile, 32), M.ceramic, 0, 0, 0]]);
+        obj(-1.24, .588, -3.58, 'Brass knot', 'Polished brass sculpture. Click it again to put it back.',
+          [[new THREE.TorusKnotGeometry(.055, .016, 96, 12), M.brass, 0, .09, 0], [new THREE.CylinderGeometry(.045, .055, .02, 24), M.darkMarble, 0, .01, 0]]);
+        obj(-2.07, .565, .6, 'Marble sphere', 'Black marble with light veining. Click it again to put it back.',
+          [[new THREE.SphereGeometry(.07, 32, 20), M.darkMarble, 0, .07, 0]]);
+      },
+
+      inspect(g, title, text) {
+        if (this.closer && this.closer.g === g) { this.putBack(); window.UI.hideInfo(); return; }
+        this.putBack();
+        this.closer = { g, home: g.position.clone() };
+        const { head, fwd } = window.UI.headPose();
+        g.position.copy(head).addScaledVector(fwd, .6); g.position.y = head.y - .2;
+        g.scale.setScalar(1.5);
+        window.UI.showInfo(title, text);
+      },
+      putBack() {
+        if (!this.closer) return;
+        this.closer.g.position.copy(this.closer.home); this.closer.g.scale.setScalar(1); this.closer.g.rotation.y = 0;
+        this.closer = null;
+      },
+
+      tick(t, dt) {
+        if (this.closer) this.closer.g.rotation.y += dt * .001;
+        if (!this.drapes) return;
+        const k = Math.min(1, dt * .004);
+        this.drapes.forEach((d) => {
+          const target = window.UI && window.UI.curtainsClosed ? d.closed : 1;
+          d.m.scale.x += (target - d.m.scale.x) * k;
+        });
+      }
+    });
+
+    /* ---------------- Movement, lighting and control panels ---------------- */
+    const OBSTACLES = [ /* minX, maxX, minZ, maxZ */
+      [-1.1, 1.1, -4, -1.2], [-1.75, -1.0, -4, -3.35], [1.0, 1.75, -4, -3.35],
+      [1.7, 2.5, -2.05, .55], [.45, 1.85, .45, 1.25], [-2.15, -1.15, -.75, .25], [-2.45, -1.8, .3, .8], [1.9, 2.5, .65, 1.25]
+    ];
+    const blocked = (x, z) => x < -2.2 || x > 2.2 || z < -3.6 || z > 1.0 ||
+      OBSTACLES.some(([a, b, c, d]) => x > a && x < b && z > c && z < d);
+
+    AFRAME.registerComponent('vr-experience', {
+      init() {
+        window.UI = this;
+        this.speed = 1.5; this.smoothTurn = false; this.turnReady = true;
+        this.stick = { x: 0, y: 0 }; this.turn = 0; this.keys = {};
+        this.master = 1; this.curtainsClosed = false; this.isDay = false; this.infoData = null;
+        this.on = { ceil: true, cove: true, led: true, bed: true, lamp: true };
+        this.downAt = { x: 0, y: 0 }; this.dragged = false;
+        if (this.el.hasLoaded) this.setup(); else this.el.addEventListener('loaded', () => this.setup(), { once: true });
+      },
+
+      setup() {
+        const scene = this.el;
+        this.rig = document.querySelector('#rig').object3D;
+        this.camEl = document.querySelector('a-camera');
+        this.pads();
+        this.makePanel();
+        this.makeInfo();
+        this.bindDom();
+        const build = () => { this.applyLights(); this.drawPanel(); setTimeout(() => this.refreshRays(), 100); };
+        scene.addEventListener('bedroom-ready', build, { once: true });
+        if (scene.components.bedroom && scene.components.bedroom.glows) build();
+
+        ['leftHand', 'rightHand'].forEach((id) => {
+          const hand = document.getElementById(id);
+          hand.addEventListener('thumbstickmoved', (e) => {
+            if (id === 'leftHand') { this.stick.x = e.detail.x; this.stick.y = e.detail.y; }
+            else this.turn = e.detail.x;
+          });
+          ['xbuttondown', 'ybuttondown', 'abuttondown', 'bbuttondown'].forEach((n) => hand.addEventListener(n, () => this.togglePanel()));
+        });
+        scene.addEventListener('enter-vr', () => {
+          if (!scene.is('vr-mode') || !AFRAME.utils.device.checkHeadsetConnected()) return;
+          scene.setAttribute('raycaster', 'enabled', false);
+          this.resetView(); this.togglePanel(false);
+          setTimeout(() => this.teleport(0, .55), 600);
+        });
+        scene.addEventListener('exit-vr', () => {
+          scene.setAttribute('raycaster', 'enabled', true);
+          this.stick.x = this.stick.y = this.turn = 0;
+          this.resetView();
+        });
+      },
+
+      refreshRays() {
+        [this.el, document.getElementById('leftHand'), document.getElementById('rightHand')].forEach((e) => {
+          if (e.components.raycaster) e.components.raycaster.refreshObjects();
+        });
+      },
+      allowClick() { return this.el.is('vr-mode') || !this.dragged; },
+
+      headPose() {
+        const o = this.camEl.object3D;
+        o.updateWorldMatrix(true, false);
+        const head = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+        const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()));
+        fwd.y = 0; fwd.normalize();
+        return { head, fwd };
+      },
+      teleport(x, z) {
+        const { head } = this.headPose();
+        this.rig.position.x += x - head.x; this.rig.position.z += z - head.z;
+      },
+      rotate(angle) {
+        const before = this.headPose().head;
+        this.rig.rotation.y += angle;
+        this.rig.updateMatrixWorld(true);
+        const after = this.headPose().head;
+        this.rig.position.x += before.x - after.x; this.rig.position.z += before.z - after.z;
+      },
+      resetView() {
+        this.rig.position.set(0, 0, .6); this.rig.rotation.set(0, 0, 0);
+        this.camEl.object3D.position.set(0, 1.6, 0);
+        const look = this.camEl.components['look-controls'];
+        if (look) { look.pitchObject.rotation.x = 0; look.yawObject.rotation.y = 0; }
+        this.camEl.setAttribute('camera', 'fov', 80);
+        if (this.el.components.bedroom.closer) { this.el.components.bedroom.putBack(); this.hideInfo(); }
+      },
+      zoom(step) {
+        const fov = this.camEl.getAttribute('camera').fov;
+        this.camEl.setAttribute('camera', 'fov', THREE.MathUtils.clamp(fov + step, 35, 95));
+      },
+      setSpeed(v) {
+        this.speed = THREE.MathUtils.clamp(v, .5, 3.5);
+        this.camEl.setAttribute('wasd-controls', 'acceleration', this.speed * 11);
+        document.getElementById('speed').value = this.speed;
+      },
+
+      /* ----- Lights ----- */
+      applyLights() {
+        const m = this.master, on = this.on, day = this.isDay;
+        const set = (id, v) => document.getElementById(id).setAttribute('light', 'intensity', v);
+        set('hemi', (day ? 1.5 : .42) * (.45 + .55 * m));
+        set('sun', (on.ceil ? 14 * m : 0) + (day ? 8 : 0));
+        set('bedL', on.bed ? 1.3 * m : 0); set('bedR', on.bed ? 1.3 * m : 0);
+        set('headLight', on.led ? 1.1 * m : 0);
+        set('lampLight', on.lamp ? 1.8 * m : 0);
+        const level = (flag) => flag ? Math.min(1, .3 + .7 * m) : .06;
+        const tint = (mat, hex, flag) => mat.color.set(hex).multiplyScalar(level(flag));
+        tint(M.led, '#ffc27a', on.led); tint(M.cove, '#ffd29a', on.cove);
+        tint(M.bulb, '#ffe2b8', on.bed); tint(M.lampGlow, '#ffd8a6', on.lamp); tint(M.down, '#fff0d8', on.ceil);
+        const room = this.el.components.bedroom;
+        room.glows.forEach((g) => { g.mat.opacity = (g.group === 'cove' ? on.cove : on.led) ? g.base * Math.min(1.4, m) * (day ? .4 : 1) : 0; });
+        room.skyMat.map = day ? room.day : room.night;
+        this.el.object3D.environmentIntensity = (day ? .9 : .55) * (.4 + .6 * m);
+      },
+      scene_(name) {
+        const p = {
+          evening: [1, 1, 1, 1, 1, 1], relax: [.75, 0, 1, 1, 1, 1], night: [.35, 0, 0, 1, 0, 0], bright: [1.4, 1, 1, 1, 1, 1]
+        }[name];
+        this.master = p[0];
+        ['ceil', 'cove', 'led', 'bed', 'lamp'].forEach((k, i) => { this.on[k] = !!p[i + 1]; });
+      },
+
+      /* One action list shared by the screen panel and the VR panel */
+      act(a) {
+        const [type, v] = a.split(':');
+        if (type === 'tog') this.on[v] = !this.on[v];
+        else if (type === 'scene') this.scene_(v);
+        else if (a === 'all') { const any = Object.values(this.on).some(Boolean); Object.keys(this.on).forEach((k) => { this.on[k] = !any; }); }
+        else if (a === 'dim-') this.master = Math.max(.15, this.master - .15);
+        else if (a === 'dim+') this.master = Math.min(1.6, this.master + .15);
+        else if (a === 'dim0') this.master = 1;
+        else if (a === 'day') this.isDay = !this.isDay;
+        else if (a === 'curtain') this.curtainsClosed = !this.curtainsClosed;
+        else if (a === 'spd-') this.setSpeed(this.speed - .25);
+        else if (a === 'spd+') this.setSpeed(this.speed + .25);
+        else if (a === 'turnmode') this.smoothTurn = !this.smoothTurn;
+        else if (a === 'zoom-') this.zoom(8);
+        else if (a === 'zoom+') this.zoom(-8);
+        else if (a === 'reset') this.resetView();
+        else if (a === 'close') this.togglePanel(false);
+        else if (type === 'go') { const [x, z] = v.split(',').map(Number); this.teleport(x, z); }
+        this.applyLights(); this.drawPanel(); this.syncDom();
+        /* Refresh the baked shadows once the curtains have finished moving */
+        if (a === 'curtain') setTimeout(() => { this.el.renderer.shadowMap.needsUpdate = true; }, 1500);
+      },
+
+      /* ----- Teleport pads ----- */
+      pads() {
+        [['Doorway', 0, .55], ['Window', -1.55, -1.75], ['Bedside', -1.55, -2.7], ['Wardrobe', 1.35, -.75], ['Dresser', .1, .35], ['Bed view', 1.4, -1.55]]
+          .forEach(([name, x, z]) => {
+            const pad = document.createElement('a-entity');
+            pad.setAttribute('position', `${x} 0.03 ${z}`);
+            pad.setAttribute('rotation', '-90 0 0');
+            const mat = new THREE.MeshBasicMaterial({ color: '#ffd089', transparent: true, opacity: .55, depthWrite: false });
+            const ring = new THREE.Mesh(new THREE.RingGeometry(.13, .17, 40), mat);
+            const disc = new THREE.Mesh(new THREE.CircleGeometry(.17, 32), new THREE.MeshBasicMaterial({ visible: false }));
+            ring.add(disc);
+            pad.setObject3D('mesh', ring);
+            pad.classList.add('clickable');
+            pad.addEventListener('mouseenter', () => { mat.opacity = 1; ring.scale.setScalar(1.25); });
+            pad.addEventListener('mouseleave', () => { mat.opacity = .55; ring.scale.setScalar(1); });
+            pad.addEventListener('click', () => { if (this.allowClick()) this.teleport(x, z); });
+            this.el.appendChild(pad);
+          });
+      },
+
+      /* ----- 3D panels drawn on canvas (no font downloads) ----- */
+      board(w, h, px, py) {
+        const canvas = document.createElement('canvas'); canvas.width = px; canvas.height = py;
+        const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
+        mesh.renderOrder = 999;
+        const el = document.createElement('a-entity');
+        el.setObject3D('mesh', mesh);
+        el.object3D.visible = false;
+        this.el.appendChild(el);
+        return { el, canvas, tex, g: canvas.getContext('2d') };
+      },
+      place(board, side, drop) {
+        const { head, fwd } = this.headPose();
+        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const o = board.el.object3D;
+        o.position.copy(head).addScaledVector(fwd, .9).addScaledVector(right, side);
+        o.position.y = head.y - drop;
+        o.lookAt(head);
+        o.visible = true;
+      },
+      makePanel() {
+        this.panel = this.board(.72, .72, 768, 768);
+        this.panel.el.addEventListener('click', (e) => {
+          const uv = e.detail.intersection && e.detail.intersection.uv;
+          if (!uv || !this.allowClick()) return;
+          const x = uv.x * 768, y = (1 - uv.y) * 768;
+          const hit = this.buttons.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+          if (hit) this.act(hit.a);
+        });
+      },
+      drawPanel() {
+        const g = this.panel.g;
+        g.clearRect(0, 0, 768, 768);
+        g.fillStyle = 'rgba(26,20,16,.94)'; g.fillRect(0, 0, 768, 768);
+        g.strokeStyle = '#c9a160'; g.lineWidth = 4; g.strokeRect(6, 6, 756, 756);
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#e2c084'; g.font = '600 36px sans-serif'; g.fillText('ROOM CONTROL', 384, 48);
+        const rows = [
+          [['Ceiling', 'tog:ceil', this.on.ceil], ['Cove', 'tog:cove', this.on.cove], ['LED strips', 'tog:led', this.on.led]],
+          [['Bedside', 'tog:bed', this.on.bed], ['Floor lamp', 'tog:lamp', this.on.lamp], ['All on/off', 'all']],
+          [['Dimmer -', 'dim-'], [Math.round(this.master * 100) + '%', 'dim0'], ['Dimmer +', 'dim+']],
+          [['Evening', 'scene:evening'], ['Relax', 'scene:relax'], ['Night', 'scene:night'], ['Bright', 'scene:bright']],
+          [[this.isDay ? 'View: day' : 'View: night', 'day'], [this.curtainsClosed ? 'Open curtains' : 'Close curtains', 'curtain']],
+          [['Speed -', 'spd-'], [this.speed.toFixed(2) + ' m/s', 'none'], ['Speed +', 'spd+']],
+          [['Go: window', 'go:-1.55,-1.75'], ['Go: wardrobe', 'go:1.35,-0.75'], ['Go: dresser', 'go:0.1,0.35']],
+          [[this.smoothTurn ? 'Turn: smooth' : 'Turn: snap', 'turnmode'], ['Reset view', 'reset'], ['Close', 'close']]
+        ];
+        this.buttons = [];
+        rows.forEach((row, r) => {
+          const w = (736 - (row.length - 1) * 10) / row.length;
+          row.forEach(([label, a, active], i) => {
+            const b = { x: 16 + i * (w + 10), y: 90 + r * 83, w, h: 72, a };
+            this.buttons.push(b);
+            g.fillStyle = active ? '#c9a160' : '#43352b'; g.fillRect(b.x, b.y, b.w, b.h);
+            g.fillStyle = active ? '#1b140f' : '#f3e9dc'; g.font = '28px sans-serif';
+            g.fillText(label, b.x + b.w / 2, b.y + b.h / 2, b.w - 10);
+          });
+        });
+        this.panel.tex.needsUpdate = true;
+      },
+      togglePanel(force) {
+        const show = force === undefined ? !this.panel.el.object3D.visible : force;
+        this.panel.el.classList.toggle('clickable', show);
+        if (show) { this.drawPanel(); this.place(this.panel, 0, .25); }
+        else this.panel.el.object3D.visible = false;
+        setTimeout(() => this.refreshRays(), 50);
+      },
+      makeInfo() {
+        this.info = this.board(.52, .25, 640, 308);
+        this.info.el.addEventListener('click', () => { this.el.components.bedroom.putBack(); this.hideInfo(); });
+      },
+      showInfo(title, text) {
+        const g = this.info.g;
+        g.clearRect(0, 0, 640, 308);
+        g.fillStyle = 'rgba(26,20,16,.94)'; g.fillRect(0, 0, 640, 308);
+        g.strokeStyle = '#c9a160'; g.lineWidth = 4; g.strokeRect(5, 5, 630, 298);
+        g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.fillStyle = '#e2c084'; g.font = '600 38px sans-serif'; g.fillText(title, 30, 60);
+        g.fillStyle = '#f3e9dc'; g.font = '27px sans-serif';
+        let line = '', y = 108;
+        text.split(' ').forEach((word) => {
+          if (g.measureText(line + word).width > 580) { g.fillText(line, 30, y); line = ''; y += 36; }
+          line += word + ' ';
+        });
+        g.fillText(line, 30, y);
+        g.fillStyle = '#b8955a'; g.font = '22px sans-serif'; g.fillText('Select this card to close', 30, 282);
+        this.info.tex.needsUpdate = true;
+        this.info.el.classList.add('clickable');
+        this.place(this.info, .34, .02);
+        setTimeout(() => this.refreshRays(), 50);
+      },
+      hideInfo() {
+        this.info.el.object3D.visible = false;
+        this.info.el.classList.remove('clickable');
+        setTimeout(() => this.refreshRays(), 50);
+      },
+
+      /* ----- Screen panel, mouse and keyboard ----- */
+      bindDom() {
+        const ui = document.getElementById('ui');
+        document.getElementById('uiTitle').onclick = () => ui.classList.toggle('min');
+        ui.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { this.act(b.dataset.a); b.blur(); }; });
+        const speed = document.getElementById('speed'), dim = document.getElementById('dim');
+        speed.oninput = () => { this.setSpeed(+speed.value); this.drawPanel(); };
+        speed.onchange = () => speed.blur();
+        dim.oninput = () => { this.master = +dim.value; this.applyLights(); this.drawPanel(); };
+        dim.onchange = () => dim.blur();
+        document.getElementById('vrBtn').onclick = () => this.el.enterVR();
+        document.getElementById('fsBtn').onclick = () => {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+        };
+        window.addEventListener('wheel', (e) => { if (!ui.contains(e.target)) this.zoom(Math.sign(e.deltaY) * 4); }, { passive: true });
+        window.addEventListener('keydown', (e) => {
+          this.keys[e.code] = true;
+          if (e.code === 'KeyR') this.resetView();
+          if (e.code === 'KeyP') this.togglePanel();
+          if (e.code === 'Equal' || e.code === 'NumpadAdd') this.zoom(-5);
+          if (e.code === 'Minus' || e.code === 'NumpadSubtract') this.zoom(5);
+        });
+        window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+        window.addEventListener('blur', () => { this.keys = {}; });
+        window.addEventListener('pointerdown', (e) => { this.downAt = { x: e.clientX, y: e.clientY }; this.dragged = false; }, true);
+        window.addEventListener('pointerup', (e) => { this.dragged = Math.hypot(e.clientX - this.downAt.x, e.clientY - this.downAt.y) > 8; }, true);
+        this.syncDom();
+      },
+      syncDom() {
+        document.querySelectorAll('#ui [data-a^="tog:"]').forEach((b) => b.classList.toggle('on', this.on[b.dataset.a.slice(4)]));
+        document.getElementById('dim').value = this.master;
+      },
+
+      tick(t, delta) {
+        if (!this.rig || !this.panel) return;
+        const dt = Math.min(delta, 50) / 1000;
+        /* Right thumbstick: comfortable snap turn or smooth turn. Q / E on keyboard. */
+        const key = (this.keys.KeyQ ? 1 : 0) - (this.keys.KeyE ? 1 : 0);
+        if (key) this.rotate(key * 1.6 * dt);
+        if (this.smoothTurn) { if (Math.abs(this.turn) > .2) this.rotate(-this.turn * 1.6 * dt); }
+        else if (Math.abs(this.turn) > .7 && this.turnReady) { this.rotate(-Math.sign(this.turn) * Math.PI / 6); this.turnReady = false; }
+        else if (Math.abs(this.turn) < .3) this.turnReady = true;
+
+        /* Left thumbstick: walk in the direction you are looking */
+        const { x, y } = this.stick;
+        if (Math.hypot(x, y) > .15) {
+          const { head, fwd } = this.headPose();
+          const step = this.speed * dt;
+          const dx = (-fwd.z * x - fwd.x * y) * step, dz = (fwd.x * x - fwd.z * y) * step;
+          const stuck = blocked(head.x, head.z);
+          if (stuck || !blocked(head.x + dx, head.z)) { this.rig.position.x += dx; head.x += dx; }
+          if (stuck || !blocked(head.x, head.z + dz)) this.rig.position.z += dz;
+        }
+
+        /* Keep the desktop camera out of walls and furniture (never push a headset) */
+        if (!this.el.is('vr-mode')) {
+          const { head } = this.headPose();
+          let px = THREE.MathUtils.clamp(head.x, -2.2, 2.2), pz = THREE.MathUtils.clamp(head.z, -3.6, 1.0);
+          OBSTACLES.forEach(([a, b, c, d]) => {
+            if (px > a && px < b && pz > c && pz < d) {
+              const exits = [[px - a, a, pz], [b - px, b, pz], [pz - c, px, c], [d - pz, px, d]]
+                .filter((e) => !(e[1] < -2.2 || e[1] > 2.2 || e[2] < -3.6 || e[2] > 1.0))
+                .sort((m, n) => m[0] - n[0]);
+              if (exits.length) { px = exits[0][1]; pz = exits[0][2]; }
+            }
+          });
+          this.rig.position.x += px - head.x; this.rig.position.z += pz - head.z;
+        }
+      }
+    });
+  })();
+  </script>
+</head>
+<body>
+  <!-- Desktop / phone control panel (hidden automatically inside the headset) -->
+  <div id="ui">
+    <h1 id="uiTitle">&#9776; ROOM CONTROL</h1>
+    <div id="uiBody">
+      <h2>View</h2>
+      <button id="vrBtn">Enter VR</button><button id="fsBtn">Fullscreen</button><button data-a="reset">Reset view</button>
+      <button data-a="zoom+">Zoom +</button><button data-a="zoom-">Zoom &minus;</button>
+      <h2>Lights</h2>
+      <button data-a="tog:ceil">Ceiling</button><button data-a="tog:cove">Cove</button><button data-a="tog:led">LED</button>
+      <button data-a="tog:bed">Bedside</button><button data-a="tog:lamp">Floor lamp</button><button data-a="all">All on/off</button>
+      <input id="dim" type="range" min="0.15" max="1.6" step="0.05" value="1" aria-label="Light intensity">
+      <button data-a="scene:evening">Evening</button><button data-a="scene:relax">Relax</button><button data-a="scene:night">Night</button><button data-a="scene:bright">Bright</button>
+      <button data-a="day">Day / night</button><button data-a="curtain">Curtains</button>
+      <h2>Walking speed</h2>
+      <input id="speed" type="range" min="0.5" max="3.5" step="0.25" value="1.5" aria-label="Walking speed">
+      <h2>Go to</h2>
+      <button data-a="go:0,0.55">Doorway</button><button data-a="go:-1.55,-1.75">Window</button><button data-a="go:1.35,-0.75">Wardrobe</button><button data-a="go:0.1,0.35">Dresser</button>
+      <p><b>Keys:</b> WASD / arrows walk, drag to look, Q/E turn, wheel or +/&minus; zoom, R reset, P 3D panel.<br>
+         <b>Quest:</b> left stick walks, right stick turns, trigger selects, A/B/X/Y opens the panel.</p>
+    </div>
+  </div>
+
+  <a-scene background="color: #D9E8F0" bedroom vr-experience
+           cursor="rayOrigin: mouse" raycaster="objects: .clickable"
+           renderer="antialias: true; colorManagement: true; toneMapping: ACESFilmic; foveationLevel: 0.5"
+           shadow="type: pcfsoft">
+    <!-- ORIGINAL ROOM: floor, back wall and side walls (now textured; depth extended to 5.2 m) -->
+    <a-box position="0 -0.05 -1.4" width="5" height="0.1" depth="5.2" color="#D8C2A8" lux-mat="oak"></a-box>
+    <a-box position="0 1.5 -4" width="5" height="3" depth="0.1" color="#E7DFD2" lux-mat="plaster"></a-box>
+    <a-box position="-2.5 1.5 -1.4" width="0.1" height="3" depth="5.2" color="#C5D0C9" lux-mat="sage"></a-box>
+    <a-box position="2.5 1.5 -1.4" width="0.1" height="3" depth="5.2" color="#C5D0C9" lux-mat="plaster"></a-box>
+
+    <!-- ORIGINAL RED CHAIR: moved into a reading corner and scaled to real furniture size -->
+    <a-entity id="chair" position="-1.65 0 -0.25" rotation="0 125 0" scale="0.68 0.85 0.68">
+      <a-box position="0 0.5 0" width="1" height="0.1" depth="1" color="#D94B45" lux-mat="velvet"></a-box>
+      <a-box position="0 1 -0.45" width="1" height="1" depth="0.1" color="#D94B45" lux-mat="velvet"></a-box>
+      <a-box position="-0.4 0.25 -0.4" width="0.1" height="0.5" depth="0.1" color="#C93F39" lux-mat="velvetDark"></a-box>
+      <a-box position="0.4 0.25 -0.4" width="0.1" height="0.5" depth="0.1" color="#C93F39" lux-mat="velvetDark"></a-box>
+      <a-box position="-0.4 0.25 0.4" width="0.1" height="0.5" depth="0.1" color="#C93F39" lux-mat="velvetDark"></a-box>
+      <a-box position="0.4 0.25 0.4" width="0.1" height="0.5" depth="0.1" color="#C93F39" lux-mat="velvetDark"></a-box>
+    </a-entity>
+
+    <!-- LAYERED LIGHTING (one shadow-casting light for performance) -->
+    <a-entity id="hemi" light="type: hemisphere; color: #ffe9d2; groundColor: #4b382b; intensity: 0.42"></a-entity>
+    <a-entity id="sun" position="0.4 2.75 -1.1"
+              light="type: spot; color: #ffdcb0; intensity: 14; angle: 78; penumbra: 0.8; distance: 9; decay: 2; castShadow: true;
+                     shadowMapWidth: 1024; shadowMapHeight: 1024; shadowBias: -0.0004; shadowNormalBias: 0.02; shadowCameraNear: 0.3; shadowCameraFov: 140; target: #sunTarget"></a-entity>
+    <a-entity id="sunTarget" position="-0.1 0 -1.9"></a-entity>
+    <a-entity id="bedL" position="-1.4 1.34 -3.45" light="type: point; color: #ffb56b; intensity: 1.3; distance: 3.5; decay: 2"></a-entity>
+    <a-entity id="bedR" position="1.4 1.34 -3.45" light="type: point; color: #ffb56b; intensity: 1.3; distance: 3.5; decay: 2"></a-entity>
+    <a-entity id="headLight" position="0 1.75 -3.6" light="type: point; color: #ffad5c; intensity: 1.1; distance: 3; decay: 2"></a-entity>
+    <a-entity id="lampLight" position="-1.74 1.6 -0.95" light="type: point; color: #ffc27d; intensity: 1.8; distance: 4; decay: 2"></a-entity>
+
+    <!-- ORIGINAL CAMERA, now inside a rig so it can teleport and turn in VR -->
+    <a-entity id="rig" position="0 0 0.6">
+      <a-camera position="0 1.6 0" look-controls wasd-controls="acceleration: 18" near="0.05"></a-camera>
+      <a-entity id="leftHand" laser-controls="hand: left" raycaster="objects: .clickable; far: 8; lineColor: #ffd9a0"></a-entity>
+      <a-entity id="rightHand" laser-controls="hand: right" raycaster="objects: .clickable; far: 8; lineColor: #ffd9a0"></a-entity>
+    </a-entity>
+  </a-scene>
+</body>
+</html>
